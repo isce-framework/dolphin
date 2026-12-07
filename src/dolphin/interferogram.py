@@ -390,12 +390,10 @@ class Network:
         # For each type of possible network, add the ifgs to the list
         if self.indexes is not None:
             # Give the option to select exactly which interferograms to create
-            ifgs.extend(
-                [
-                    (self.slc_list[ref_idx], self.slc_list[sec_idx])
-                    for ref_idx, sec_idx in self.indexes
-                ]
-            )
+            ifgs.extend([
+                (self.slc_list[ref_idx], self.slc_list[sec_idx])
+                for ref_idx, sec_idx in self.indexes
+            ])
         if self.max_bandwidth is not None:
             ifgs.extend(Network.limit_by_bandwidth(self.slc_list, self.max_bandwidth))
         if self.max_temporal_baseline is not None:

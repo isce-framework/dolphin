@@ -47,12 +47,10 @@ def goldstein(
         # the top-left quadrant of the weight matrix
         quadrant = np.outer(wy, wx)
         # Create a full weight matrix by mirroring the quadrant along both axes
-        weight = np.block(
-            [
-                [quadrant, np.flip(quadrant, axis=1)],
-                [np.flip(quadrant, axis=0), np.flip(np.flip(quadrant, axis=0), axis=1)],
-            ]
-        )
+        weight = np.block([
+            [quadrant, np.flip(quadrant, axis=1)],
+            [np.flip(quadrant, axis=0), np.flip(np.flip(quadrant, axis=0), axis=1)],
+        ])
         return weight
 
     def patch_goldstein_filter(
