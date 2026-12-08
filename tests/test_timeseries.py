@@ -83,15 +83,13 @@ class TestUtils:
     def test_incidence_matrix(self):
         A = timeseries.get_incidence_matrix([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)])
         assert A.shape == (5, 5)
-        expected = np.array(
-            [
-                [1, 0, 0, 0, 0],
-                [-1, 1, 0, 0, 0],
-                [0, -1, 1, 0, 0],
-                [0, 0, -1, 1, 0],
-                [0, 0, 0, -1, 1],
-            ]
-        )
+        expected = np.array([
+            [1, 0, 0, 0, 0],
+            [-1, 1, 0, 0, 0],
+            [0, -1, 1, 0, 0],
+            [0, 0, -1, 1, 0],
+            [0, 0, 0, -1, 1],
+        ])
         np.testing.assert_array_equal(A, expected)
 
 

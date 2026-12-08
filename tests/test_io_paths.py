@@ -113,11 +113,9 @@ class TestS3Path:
     def test_io_read_gdal(self, s3path):
         from osgeo import gdal
 
-        with gdal.config_options(
-            {
-                "AWS_NO_SIGN_REQUEST": "YES",
-                "AWS_S3_ENDPOINT": LOCALHOST_ENDPOINT,
-                "AWS_HTTPS": "NO",
-            }
-        ):
+        with gdal.config_options({
+            "AWS_NO_SIGN_REQUEST": "YES",
+            "AWS_S3_ENDPOINT": LOCALHOST_ENDPOINT,
+            "AWS_HTTPS": "NO",
+        }):
             assert io.get_raster_driver(s3path.to_gdal()) == "GTiff"
