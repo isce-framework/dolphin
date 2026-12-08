@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import logging
 import os
 import shutil
@@ -176,14 +175,16 @@ def run(
         (output_path / Path(f).name.replace(suf, UNW_SUFFIX))
         for f, suf in zip(ifg_filenames, ifg_suffixes, strict=False)
     ]
-    in_files, out_files = [], []
-    for inf, outf in zip(ifg_filenames, all_out_files, strict=False):
+    in_files, out_files, cor_files = [], [], []
+    for inf, outf, cor in zip(ifg_filenames, all_out_files, cor_filenames, strict=True):
         if Path(outf).exists() and not overwrite:
             logger.info(f"{outf} exists. Skipping.")
             continue
 
         in_files.append(inf)
         out_files.append(outf)
+        # Keep the correlation files aligned with the interferograms
+        cor_files.append(cor)
     logger.info(f"{len(out_files)} left to unwrap")
 
     if mask_filename:
@@ -195,7 +196,7 @@ def run(
             Path(scratchdir) / f"scratch-{Path(ifg_file).stem}" for ifg_file in in_files
         ]
     else:
-        scratch_dirs = itertools.repeat(scratchdir)  # type: ignore[assignment]
+        scratch_dirs = [Path(scratchdir) if scratchdir else None] * len(in_files)
     # This keeps it from spawning a new process for a single job.
     max_jobs = _resolve_n_parallel_jobs(unwrap_options)
     if unwrap_options.unwrap_method == UnwrapMethod.WHIRLWIND:
@@ -219,7 +220,7 @@ def run(
                 delete_scratch=delete_intermediate,
             )
             for ifg_file, out_file, cor_file, cur_scratch in zip(
-                in_files, out_files, cor_filenames, scratch_dirs, strict=False
+                in_files, out_files, cor_files, scratch_dirs, strict=True
             )
         ]
         for fut in tqdm(as_completed(futures)):

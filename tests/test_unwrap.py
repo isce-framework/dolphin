@@ -6,6 +6,8 @@ import pytest
 
 import dolphin.unwrap
 from dolphin import io
+from dolphin.unwrap._constants import UNW_SUFFIX
+from dolphin.utils import full_suffix
 from dolphin.workflows import (
     SpurtOptions,
     TophuOptions,
@@ -244,6 +246,46 @@ class TestUnwrapRun:
         )
         assert all(p.exists() for p in u_paths)
         assert all(p.exists() for p in c_paths)
+
+    def test_run_resume_keeps_cor_aligned(
+        self, monkeypatch, list_of_gtiff_ifgs, corr_raster, unwrap_options
+    ):
+        """Skipping existing outputs must not misalign correlation files."""
+        import shutil
+
+        ifg_path = list_of_gtiff_ifgs[0].parent
+        # One distinct correlation file per interferogram
+        cor_files = []
+        for i, _ifg in enumerate(list_of_gtiff_ifgs):
+            cor = ifg_path / f"cor_{i}.cor.tif"
+            shutil.copy(corr_raster, cor)
+            cor_files.append(cor)
+
+        # Pretend the first interferogram was already unwrapped
+        first_out = ifg_path / Path(list_of_gtiff_ifgs[0]).name.replace(
+            full_suffix(list_of_gtiff_ifgs[0]), UNW_SUFFIX
+        )
+        shutil.copy(list_of_gtiff_ifgs[0], first_out)
+
+        calls = {}
+
+        def fake_unwrap(*, ifg_filename, corr_filename, unw_filename, **kwargs):
+            calls[Path(ifg_filename)] = Path(corr_filename)
+            shutil.copy(ifg_filename, unw_filename)
+            return Path(unw_filename), Path(unw_filename)
+
+        monkeypatch.setattr("dolphin.unwrap._unwrap.unwrap", fake_unwrap)
+        dolphin.unwrap.run(
+            ifg_filenames=list_of_gtiff_ifgs,
+            cor_filenames=cor_files,
+            output_path=ifg_path,
+            nlooks=1,
+            unwrap_options=unwrap_options,
+            overwrite=False,
+        )
+        assert Path(list_of_gtiff_ifgs[0]) not in calls
+        for ifg, cor in zip(list_of_gtiff_ifgs[1:], cor_files[1:], strict=True):
+            assert calls[Path(ifg)] == cor
 
 
 class TestTophu:
