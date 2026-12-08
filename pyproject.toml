@@ -137,4 +137,7 @@ filterwarnings = [
   "ignore::pytest.PytestUnraisableExceptionWarning",
   # NumPy 2.5 deprecates `arr.shape = ...`, which osgeo_utils.gdal_calc still uses
   "ignore:Setting the shape on a NumPy array has been deprecated.*:DeprecationWarning",
+  # affine>=3.1 warns on `*` for transform multiplication, which rasterio.transform
+  # (e.g. `from_bounds`) still uses internally
+  "ignore:Use `@` matmul instead of `\\*` mul operator.*:PendingDeprecationWarning",
 ]
