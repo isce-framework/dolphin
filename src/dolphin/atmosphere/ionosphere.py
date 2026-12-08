@@ -97,6 +97,17 @@ def estimate_ionospheric_delay(
 
     iono_inc_angle = incidence_angle_ground_to_iono(inc_angle)
 
+    if ifg_file_list:
+        xsize, ysize = io.get_raster_xysize(ifg_file_list[0])
+        ifg_shape = (ysize, xsize)
+        if tuple(iono_inc_angle.shape) != ifg_shape:
+            msg = (
+                f"Geometry shape {iono_inc_angle.shape} does not match "
+                f"interferogram/timeseries shape {ifg_shape} "
+                f"({ifg_file_list[0]}). Geometry files must be on the same grid."
+            )
+            raise ValueError(msg)
+
     # frequency
     for key in slc_files:
         if "compressed" not in str(slc_files[key][0]).lower():
