@@ -199,6 +199,7 @@ def prepare_geometry(
                 driver="GTiff",
                 out_bounds=out_bounds,
                 out_bounds_epsg=epsg,
+                dest_epsg=epsg,
                 in_nodata=nodata,
                 out_nodata=nodata,
                 target_aligned_pixels=True,
