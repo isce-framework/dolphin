@@ -74,14 +74,12 @@ def test_upsample_nearest():
     assert upsampled.shape == (4, 4)
     npt.assert_array_equal(
         upsampled,
-        np.array(
-            [
-                [5, 5, 7, 7],
-                [5, 5, 7, 7],
-                [13, 13, 15, 15],
-                [13, 13, 15, 15],
-            ]
-        ),
+        np.array([
+            [5, 5, 7, 7],
+            [5, 5, 7, 7],
+            [13, 13, 15, 15],
+            [13, 13, 15, 15],
+        ]),
     )
 
     arr3d = np.stack([arr, arr, arr], axis=0)

@@ -186,14 +186,14 @@ def estimate_ionospheric_delay(
 
         # Calculate interpolated range delays
         vtec_reference = read_zenith_tec(
-            reference_time, tec_files[(ref_date,)][0], ds_lat_grid, ds_lon_grid
+            reference_time, tec_files[ref_date,][0], ds_lat_grid, ds_lon_grid
         )
         # Make the downsampled (ds_) version
         ds_range_delay_reference = vtec_to_range_delay(
             vtec_reference, ds_inc_angle, freq
         )
         vtec_secondary = read_zenith_tec(
-            secondary_time, tec_files[(sec_date,)][0], ds_lat_grid, ds_lon_grid
+            secondary_time, tec_files[sec_date,][0], ds_lat_grid, ds_lon_grid
         )
         ds_range_delay_secondary = vtec_to_range_delay(
             vtec_secondary, ds_inc_angle, freq
