@@ -276,9 +276,7 @@ def run(
     # process for the whole unwrapping step. Only fall back to the in-process
     # Dummy executor when debugging a single burst, where it is much simpler.
     use_subprocess = num_parallel > 1 or not debug
-    Executor = (
-        ProcessPoolExecutor if use_subprocess else utils.DummyProcessPoolExecutor
-    )
+    Executor = ProcessPoolExecutor if use_subprocess else utils.DummyProcessPoolExecutor
     workers_per_burst = cfg.worker_settings.n_parallel_bursts // num_parallel
     ctx = mp.get_context("spawn")
     tqdm.set_lock(ctx.RLock())
