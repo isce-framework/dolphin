@@ -142,6 +142,9 @@ def run(
         cslc_file_list=non_compressed_slcs,
         subdataset=subdataset,
         raise_on_empty=raise_on_empty,
+        stack_file=vrt_stack.outfile,
+        # Intersect the footprints of all the inputs (real and compressed SLCs)
+        compressed_band_indexes=list(range(1, len(input_file_list) + 1)),
     )
 
     nodata_mask = masking.load_mask_as_numpy(mask_filename) if mask_filename else None
@@ -587,6 +590,8 @@ def _get_mask(
     cslc_file_list: Sequence[Filename],
     subdataset: str | None = None,
     raise_on_empty: bool = True,
+    stack_file: Filename | None = None,
+    compressed_band_indexes: Sequence[int] = (),
 ) -> Path | None:
     # Make the nodata mask from the polygons, if we're using OPERA CSLCs
     mask_files: list[Path] = []
@@ -631,6 +636,17 @@ def _get_mask(
             output_file=combined_mask_filename,
             output_convention=masking.MaskConvention.ZERO_IS_NODATA,
             raise_on_empty=raise_on_empty,
+        )
+    if stack_file is not None and compressed_band_indexes:
+        # The nodata polygons are a union of the footprints: also mask the pixels
+        # which are nodata/NaN in any of the given bands, so the mask is the
+        # intersection of the inputs' footprints (what phase linking and the
+        # compressed SLC end up with). This is done even if the combined mask
+        # already existed (it is idempotent).
+        masking.mask_nodata_in_bands(
+            stack_file=stack_file,
+            band_indexes=compressed_band_indexes,
+            mask_file=combined_mask_filename,
         )
     return combined_mask_filename
 
