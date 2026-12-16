@@ -112,6 +112,9 @@ def run_wrapped_phase_single(
     logger.info(f"Total stack size (in pixels): {vrt_stack.shape}")
     # Set up the output folder with empty files to write into
     like_filename = vrt_stack.outfile
+    # Write a phase-linked output for every date, the compressed SLCs' reference
+    # dates included (they are only excluded from creating the new compressed SLC)
+    out_idxs = _output_indexes(ministack)
     phase_linked_slc_files = setup_output_folder(
         ministack=ministack,
         name_generator=_name_slcs,
@@ -231,6 +234,13 @@ def run_wrapped_phase_single(
 
         cur_data = cur_data.astype(np.complex64)
 
+        # Mask pixels which are nodata (0) or NaN in any input (GSLCs or compressed
+        # SLCs), so they are ignored in the covariance estimation instead of
+        # corrupting the neighboring pixels' estimates.
+        block_nodata_mask = nodata_mask[in_rows, in_cols] | np.any(
+            (cur_data == 0) | np.isnan(cur_data), axis=0
+        )
+
         # Only actually compute if we need this one
         amp_stack = np.abs(cur_data) if shp_method == "ks" else None
 
@@ -254,7 +264,7 @@ def run_wrapped_phase_single(
                 beta=beta,
                 zero_correlation_threshold=zero_correlation_threshold,
                 reference_idx=ministack.output_reference_idx,
-                nodata_mask=nodata_mask[in_rows, in_cols],
+                nodata_mask=block_nodata_mask,
                 ps_mask=ps_mask[in_rows, in_cols],
                 neighbor_arrays=neighbor_arrays,
                 baseline_lag=baseline_lag,
@@ -293,16 +303,13 @@ def run_wrapped_phase_single(
             reference_idx=ministack.compressed_reference_idx,
         )
 
-        # Save each of the MLE estimates (ignoring those corresponding to
-        # compressed SLCs indexes)
-        assert len(pl_output.cpx_phase[first_real_slc_idx:]) == len(
-            phase_linked_slc_files
-        )
+        # Save each of the MLE estimates, including the compressed SLCs' dates
+        assert len(pl_output.cpx_phase[out_idxs]) == len(phase_linked_slc_files)
         # ### Save results ###
         with write_lock:
             # ### Save results ###
             for img, f in zip(
-                pl_output.cpx_phase[first_real_slc_idx:, out_trim_rows, out_trim_cols],
+                pl_output.cpx_phase[out_idxs, out_trim_rows, out_trim_cols],
                 phase_linked_slc_files,
                 strict=True,
             ):
@@ -310,9 +317,7 @@ def run_wrapped_phase_single(
 
             if write_crlb:
                 for img, f in zip(
-                    pl_output.crlb_std_dev[
-                        first_real_slc_idx:, out_trim_rows, out_trim_cols
-                    ],
+                    pl_output.crlb_std_dev[out_idxs, out_trim_rows, out_trim_cols],
                     phase_linked_crlb_files,
                     strict=True,
                 ):
@@ -491,18 +496,37 @@ def _get_amp_mean_variance(
     return None, None
 
 
+def _output_indexes(ministack: MiniStackInfo) -> list[int]:
+    """Indexes (into the ministack) of the SLCs which get a phase-linked output.
+
+    Every date gets one, including the reference dates of the compressed SLCs.
+    (The compressed SLCs are only excluded when creating the new compressed SLC.)
+    Compressed SLCs which share a reference date get a single output.
+    """
+    seen: set[str] = set()
+    idxs: list[int] = []
+    for i, name in enumerate(_output_date_strs(ministack)):
+        if name not in seen:
+            seen.add(name)
+            idxs.append(i)
+    return idxs
+
+
+def _output_date_strs(ministack: MiniStackInfo) -> list[str]:
+    # For a compressed SLC, name the output after its reference (first) date
+    return [Path(d.split("_")[0]).stem for d in ministack.get_date_str_list()]
+
+
 def _name_slcs(ministack: MiniStackInfo) -> list[str]:
     """Generate SLC filenames for the ministack."""
-    start_idx = ministack.first_real_slc_idx
-    date_strs = ministack.get_date_str_list()[start_idx:]
-    return [f"{Path(d).stem}.slc.tif" for d in date_strs]
+    date_strs = _output_date_strs(ministack)
+    return [f"{date_strs[i]}.slc.tif" for i in _output_indexes(ministack)]
 
 
 def _name_crlbs(ministack: MiniStackInfo) -> list[str]:
     """Generate CRLB filenames for the ministack."""
-    start_idx = ministack.first_real_slc_idx
-    date_strs = ministack.get_date_str_list()[start_idx:]
-    return [f"crlb_{Path(d).stem}.tif" for d in date_strs]
+    date_strs = _output_date_strs(ministack)
+    return [f"crlb_{date_strs[i]}.tif" for i in _output_indexes(ministack)]
 
 
 def _name_closure_phases(ministack: MiniStackInfo) -> list[str]:

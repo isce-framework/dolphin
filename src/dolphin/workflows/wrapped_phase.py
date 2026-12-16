@@ -409,8 +409,17 @@ def create_ifgs(
     secondary_dates = [get_dates(f, fmt=file_date_fmt)[0] for f in phase_linked_slcs]
     # TODO: if we manually set an ifg network (i.e. not rely on spurt),
     # we may still want to just pass it right to `Network`
-    if not contained_compressed_slcs and extra_reference_date is None:
-        # When no compressed SLCs/extra reference were passed in to the config,
+    # The phase-linked outputs include the reference date of the compressed SLCs
+    # (see `run_wrapped_phase_single`), so those are ordinary dates in the network
+    reference_in_outputs = _as_date(reference_date) in {
+        _as_date(d) for d in secondary_dates
+    }
+    if extra_reference_date is None and (
+        not contained_compressed_slcs
+        or (reference_in_outputs and interferogram_network.reference_idx is None)
+    ):
+        # When there are no compressed SLCs/extra reference, or the compressed
+        # reference date is already one of the outputs,
         # we can directly pass options to `Network` and get the ifg list
         network = interferogram.Network(
             slc_list=phase_linked_slcs,
@@ -419,6 +428,8 @@ def create_ifgs(
             max_temporal_baseline=interferogram_network.max_temporal_baseline,
             indexes=interferogram_network.indexes,
             outdir=ifg_dir,
+            # The dates come from the names of phase_linked_slcs
+            dates=secondary_dates,
             write=not dry_run,
             verify_slcs=not dry_run,
             date_format=file_date_fmt,
