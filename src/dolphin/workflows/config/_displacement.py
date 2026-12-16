@@ -115,6 +115,16 @@ class DisplacementWorkflow(WorkflowBase):
         ),
     )
 
+    nodata_mask_file: Optional[Path] = Field(
+        None,
+        description=(
+            "Path to an existing nodata mask on the grid of the SLC stack (1 valid,"
+            " 0 nodata), valid only where all the inputs have data. If given, the"
+            " wrapped phase workflow uses it, instead of making a nodata mask from"
+            " the input footprints for each burst/block."
+        ),
+    )
+
     phase_linking: PhaseLinkingOptions = Field(default_factory=PhaseLinkingOptions)
     interferogram_network: InterferogramNetwork = Field(
         default_factory=InterferogramNetwork

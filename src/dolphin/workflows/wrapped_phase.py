@@ -142,6 +142,7 @@ def run(
         cslc_file_list=non_compressed_slcs,
         subdataset=subdataset,
         raise_on_empty=raise_on_empty,
+        nodata_mask_file=cfg.nodata_mask_file,
         stack_file=vrt_stack.outfile,
         # Intersect the footprints of all the inputs (real and compressed SLCs)
         compressed_band_indexes=list(range(1, len(input_file_list) + 1)),
@@ -591,6 +592,20 @@ def _get_input_dates(
     ]
 
 
+def _same_grid_size(file_a: Filename, file_b: Filename) -> bool:
+    """Whether two rasters have the same number of rows and columns."""
+    from osgeo import gdal
+
+    sizes = []
+    for f in (file_a, file_b):
+        ds = gdal.Open(str(f))
+        if ds is None:
+            return False
+        sizes.append((ds.RasterYSize, ds.RasterXSize))
+        ds = None
+    return sizes[0] == sizes[1]
+
+
 def _get_mask(
     output_dir: Path,
     output_bounds: Bbox | tuple[float, float, float, float] | None,
@@ -603,21 +618,38 @@ def _get_mask(
     raise_on_empty: bool = True,
     stack_file: Filename | None = None,
     compressed_band_indexes: Sequence[int] = (),
+    nodata_mask_file: Filename | None = None,
 ) -> Path | None:
-    # Make the nodata mask from the polygons, if we're using OPERA CSLCs
     mask_files: list[Path] = []
-    try:
-        nodata_mask_file = output_dir / "nodata_mask.tif"
-        make_nodata_mask(
-            opera_file_list=cslc_file_list,
-            out_file=nodata_mask_file,
-            buffer_pixels=800,
-            dset_name=subdataset,
+    if nodata_mask_file is not None and not _same_grid_size(
+        nodata_mask_file, like_filename
+    ):
+        logger.warning(
+            f"{nodata_mask_file} is not the same size as {like_filename}: making the"
+            " nodata mask for this stack instead"
         )
-        mask_files.append(nodata_mask_file)
-    except Exception as e:
-        logger.warning(f"Could not make nodata mask: {e}")
         nodata_mask_file = None
+
+    if nodata_mask_file is not None:
+        # A mask made once for the whole run (valid where all the inputs are valid):
+        # use it as is, instead of making a new one from the inputs.
+        logger.info(f"Using the existing nodata mask {nodata_mask_file}")
+        mask_files.append(Path(nodata_mask_file))
+        # It already covers every input
+        stack_file = None
+    else:
+        # Make the nodata mask from the polygons, if we're using OPERA CSLCs
+        try:
+            polygon_mask_file = output_dir / "nodata_mask.tif"
+            make_nodata_mask(
+                opera_file_list=cslc_file_list,
+                out_file=polygon_mask_file,
+                buffer_pixels=800,
+                dset_name=subdataset,
+            )
+            mask_files.append(polygon_mask_file)
+        except Exception as e:
+            logger.warning(f"Could not make nodata mask: {e}")
 
     # Also mask outside the area of interest if we've specified a small bounds
     if output_bounds is not None or output_bounds_wkt is not None:
