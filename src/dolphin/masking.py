@@ -401,6 +401,10 @@ def mask_nodata_in_bands(
     )
 
 
+# Name of the mask made once for the whole stack, in the top-level work directory
+STACK_NODATA_MASK_NAME = "stack_nodata_mask.tif"
+
+
 def create_stack_nodata_mask(
     stack_file: PathOrStr,
     output_file: PathOrStr,

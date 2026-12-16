@@ -142,7 +142,8 @@ def run(
         cslc_file_list=non_compressed_slcs,
         subdataset=subdataset,
         raise_on_empty=raise_on_empty,
-        nodata_mask_file=cfg.nodata_mask_file,
+        # A mask made once for the whole stack, in the directory above this block's
+        nodata_mask_file=_find_stack_nodata_mask(cfg.work_directory.parent),
         stack_file=vrt_stack.outfile,
         # Intersect the footprints of all the inputs (real and compressed SLCs)
         compressed_band_indexes=list(range(1, len(input_file_list) + 1)),
@@ -590,6 +591,12 @@ def _get_input_dates(
         dates[:1] if not is_comp else dates[:3]
         for dates, is_comp in zip(input_dates, is_compressed, strict=False)
     ]
+
+
+def _find_stack_nodata_mask(directory: Path) -> Path | None:
+    """Return the stack-wide nodata mask in `directory`, if one was made."""
+    candidate = directory / masking.STACK_NODATA_MASK_NAME
+    return candidate if candidate.exists() else None
 
 
 def _same_grid_size(file_a: Filename, file_b: Filename) -> bool:
