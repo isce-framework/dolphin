@@ -100,7 +100,9 @@ def test_manual_nearest_3_includes_the_compressed_date(tmp_path, ref):
     got = {p.name for p in create_ifgs(net, pl, True, _d(ref), dry_run=True)}
     win = [_d(i) for i in idxs[-4:]]
     want = {
-        f"{a:%Y%m%d}_{b:%Y%m%d}.int.vrt" for k, a in enumerate(win) for b in win[k + 1 :]
+        f"{a:%Y%m%d}_{b:%Y%m%d}.int.vrt"
+        for k, a in enumerate(win)
+        for b in win[k + 1 :]
     }
     assert got == want
     # every window date, including the compressed reference date, is a node
