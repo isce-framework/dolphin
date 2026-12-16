@@ -161,9 +161,13 @@ def run_wrapped_phase_sequential(
             similarity_file,
             shp_count_file,
         ) = _get_outputs_from_folder(cur_output_folder)
-        crlb_files.extend(cur_crlb_files)
+        # The compressed SLCs' dates were already output by the ministack they
+        # came from: keep only the first output for each date
+        seen_slcs = {p.name for p in output_slc_files}
+        seen_crlbs = {p.name for p in crlb_files}
+        crlb_files.extend(p for p in cur_crlb_files if p.name not in seen_crlbs)
         closure_phase_files.extend(cur_closure_phase_files)
-        output_slc_files.extend(cur_output_files)
+        output_slc_files.extend(p for p in cur_output_files if p.name not in seen_slcs)
         temp_coh_files.append(temp_coh_file)
         similarity_files.append(similarity_file)
         shp_count_files.append(shp_count_file)

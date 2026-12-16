@@ -49,7 +49,8 @@ def test_setup_output_folder(tmpdir, tiled_file_list):
         driver="GTiff",
         dtype="float32",
     )
-    assert len(out_file_list) == len(vrt_stack) - 1
+    # The compressed SLC's reference date also gets a phase-linked output
+    assert len(out_file_list) == len(vrt_stack)
     for out_file in out_file_list:
         assert out_file.exists()
         ds = gdal.Open(str(out_file))

@@ -339,3 +339,63 @@ def create_bounds_mask(
         src_ds = dst_ds = None
 
     logger.info(f"Created {output_filename}")
+
+
+def mask_nodata_in_bands(
+    stack_file: PathOrStr,
+    band_indexes: Sequence[int],
+    mask_file: PathOrStr,
+    chunk_rows: int = 512,
+) -> None:
+    """Set `mask_file` to 0 (invalid) where any of the given bands is 0 or NaN.
+
+    Used to bring the nodata footprint of the compressed SLCs into the mask, since
+    the polygon-based nodata mask is only built from the real SLCs.
+    The mask is modified in place, in row strips, and only where it is currently
+    valid, so running it more than once is harmless.
+
+    Parameters
+    ----------
+    stack_file : PathOrStr
+        Raster (e.g. the SLC stack VRT) on the same grid as `mask_file`.
+    band_indexes : Sequence[int]
+        1-based band numbers of `stack_file` to check.
+    mask_file : PathOrStr
+        Mask to update (uint8, 0 is nodata).
+    chunk_rows : int
+        Number of rows to read at a time.
+
+    """
+    if not band_indexes:
+        return
+    src_ds = gdal.Open(fspath(stack_file))
+    mask_ds = gdal.Open(fspath(mask_file), gdal.GA_Update)
+    xsize, ysize = mask_ds.RasterXSize, mask_ds.RasterYSize
+    if (src_ds.RasterXSize, src_ds.RasterYSize) != (xsize, ysize):
+        msg = f"{stack_file} and {mask_file} are not the same shape"
+        raise ValueError(msg)
+    mask_band = mask_ds.GetRasterBand(1)
+    bands = [src_ds.GetRasterBand(int(i)) for i in band_indexes]
+
+    n_newly_masked = 0
+    for row in range(0, ysize, chunk_rows):
+        nrows = min(chunk_rows, ysize - row)
+        cur_mask = mask_band.ReadAsArray(0, row, xsize, nrows)
+        valid = cur_mask != 0
+        if not valid.any():
+            continue
+        bad = np.zeros(valid.shape, dtype=bool)
+        for b in bands:
+            arr = b.ReadAsArray(0, row, xsize, nrows)
+            bad |= (arr == 0) | np.isnan(arr)
+        bad &= valid
+        if bad.any():
+            cur_mask[bad] = 0
+            mask_band.WriteArray(cur_mask, 0, row)
+            n_newly_masked += int(bad.sum())
+    mask_band.FlushCache()
+    src_ds = mask_ds = None
+    logger.info(
+        f"Masked {n_newly_masked} more pixels in {mask_file} from nodata/NaN in"
+        f" {len(band_indexes)} compressed SLC band(s)"
+    )
