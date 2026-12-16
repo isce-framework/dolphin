@@ -270,10 +270,13 @@ def run(
     comp_slc_dict: dict[str, list[Path]] = {}
     # Now for each burst, run the wrapped phase estimation
     # Try running several bursts in parallel...
-    # Use the Dummy one if not going parallel, as debugging is much simpler
-    Executor = (
-        ProcessPoolExecutor if num_parallel > 1 else utils.DummyProcessPoolExecutor
-    )
+    # Run the wrapped-phase step in child processes, even for a single burst:
+    # the memory it allocates (JAX buffers, allocator arenas) is then returned
+    # to the OS when the worker exits, instead of staying resident in this
+    # process for the whole unwrapping step. Only fall back to the in-process
+    # Dummy executor when debugging a single burst, where it is much simpler.
+    use_subprocess = num_parallel > 1 or not debug
+    Executor = ProcessPoolExecutor if use_subprocess else utils.DummyProcessPoolExecutor
     workers_per_burst = cfg.worker_settings.n_parallel_bursts // num_parallel
     ctx = mp.get_context("spawn")
     tqdm.set_lock(ctx.RLock())
