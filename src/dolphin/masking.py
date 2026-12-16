@@ -467,8 +467,13 @@ def create_stack_nodata_mask(
         ysize,
         1,
         gdal.GDT_Byte,
-        options=["COMPRESS=LZW", "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256"]
-        + ["BIGTIFF=IF_SAFER"],
+        options=[
+            "COMPRESS=LZW",
+            "TILED=YES",
+            "BLOCKXSIZE=256",
+            "BLOCKYSIZE=256",
+            "BIGTIFF=IF_SAFER",
+        ],
     )
     dst_ds.SetGeoTransform(src_ds.GetGeoTransform())
     dst_ds.SetProjection(src_ds.GetProjection())
