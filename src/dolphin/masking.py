@@ -399,3 +399,96 @@ def mask_nodata_in_bands(
         f"Masked {n_newly_masked} more pixels in {mask_file} from nodata/NaN in"
         f" {len(band_indexes)} compressed SLC band(s)"
     )
+
+
+# Name of the mask made once for the whole stack, in the top-level work directory
+STACK_NODATA_MASK_NAME = "stack_nodata_mask.tif"
+
+
+def create_stack_nodata_mask(
+    stack_file: PathOrStr,
+    output_file: PathOrStr,
+    band_indexes: Sequence[int] | None = None,
+    source_key: str | None = None,
+    chunk_rows: int = 512,
+) -> Path:
+    """Write a mask which is valid only where every band of `stack_file` has data.
+
+    A pixel is invalid (0) if it is 0 or NaN in any of the bands, so the mask is the
+    intersection of the footprints of all the inputs. It is made once, in row
+    strips, and meant to be reused by every later step of a workflow (phase linking,
+    PS selection, compressed SLCs, ...) instead of being recomputed by each.
+
+    An existing `output_file` is reused if it was made from the same `source_key`.
+
+    Parameters
+    ----------
+    stack_file : PathOrStr
+        Raster (e.g. the SLC stack VRT) to read the footprints from.
+    output_file : PathOrStr
+        Path of the uint8 GeoTIFF to write (1 valid, 0 nodata), on the grid of
+        `stack_file`.
+    band_indexes : Sequence[int], optional
+        1-based band numbers of `stack_file` to use. Default is all of them.
+    source_key : str, optional
+        String identifying the inputs (e.g. their file names), stored in the output
+        metadata. If an existing `output_file` has a different key it is rebuilt.
+    chunk_rows : int
+        Number of rows to read at a time.
+
+    Returns
+    -------
+    Path
+        `output_file`
+
+    """
+    output_file = Path(output_file)
+    if output_file.exists():
+        ds = gdal.Open(fspath(output_file))
+        existing_key = ds.GetMetadataItem("SOURCE_KEY") if ds is not None else None
+        ds = None
+        if existing_key == source_key:
+            logger.info(f"Reusing existing nodata mask {output_file}")
+            return output_file
+        logger.info(f"{output_file} was made from other inputs: making it again")
+
+    src_ds = gdal.Open(fspath(stack_file))
+    xsize, ysize = src_ds.RasterXSize, src_ds.RasterYSize
+    if band_indexes is None:
+        band_indexes = range(1, src_ds.RasterCount + 1)
+    bands = [src_ds.GetRasterBand(int(i)) for i in band_indexes]
+
+    # Write to a temporary name so an interrupted run is not mistaken for a mask
+    tmp_file = output_file.with_name(f".{output_file.name}.tmp")
+    tmp_file.unlink(missing_ok=True)
+    dst_ds = gdal.GetDriverByName("GTiff").Create(
+        fspath(tmp_file),
+        xsize,
+        ysize,
+        1,
+        gdal.GDT_Byte,
+        options=[
+            "COMPRESS=LZW",
+            "TILED=YES",
+            "BLOCKXSIZE=256",
+            "BLOCKYSIZE=256",
+            "BIGTIFF=IF_SAFER",
+        ],
+    )
+    dst_ds.SetGeoTransform(src_ds.GetGeoTransform())
+    dst_ds.SetProjection(src_ds.GetProjection())
+    dst_band = dst_ds.GetRasterBand(1)
+    for row in range(0, ysize, chunk_rows):
+        nrows = min(chunk_rows, ysize - row)
+        valid = np.ones((nrows, xsize), dtype=bool)
+        for b in bands:
+            arr = b.ReadAsArray(0, row, xsize, nrows)
+            valid &= (arr != 0) & ~np.isnan(arr)
+        dst_band.WriteArray(valid.astype(np.uint8), 0, row)
+    if source_key is not None:
+        dst_ds.SetMetadataItem("SOURCE_KEY", source_key)
+    dst_band.FlushCache()
+    src_ds = dst_ds = None
+    tmp_file.replace(output_file)
+    logger.info(f"Created nodata mask {output_file} from {len(bands)} band(s)")
+    return output_file
