@@ -142,8 +142,6 @@ def run(
         cslc_file_list=non_compressed_slcs,
         subdataset=subdataset,
         raise_on_empty=raise_on_empty,
-        # A mask made once for the whole stack, in the directory above this block's
-        nodata_mask_file=_find_stack_nodata_mask(cfg.work_directory.parent),
         stack_file=vrt_stack.outfile,
         # Intersect the footprints of all the inputs (real and compressed SLCs)
         compressed_band_indexes=list(range(1, len(input_file_list) + 1)),
@@ -625,7 +623,6 @@ def _get_mask(
     raise_on_empty: bool = True,
     stack_file: Filename | None = None,
     compressed_band_indexes: Sequence[int] = (),
-    nodata_mask_file: Filename | None = None,
 ) -> Path | None:
     mask_files: list[Path] = []
     if nodata_mask_file is not None and not _same_grid_size(
