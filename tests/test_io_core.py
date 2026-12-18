@@ -377,3 +377,44 @@ def test_compressed_gslc_layout_vrt_is_not_flipped_and_is_georeferenced(tmp_path
         # The marker is in the first row of the file, which is the top of the raster
         assert (arr[0] == 1).all()
         assert (arr[1:] == 0).all()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "compressed_20260312_20251230_20260312.h5",
+        "COMPRESSED_20260312_20251230_20260312.h5",
+        "Compressed_SLC_20260312.h5",
+        "NI_compressed.h5",
+        "20260312_20251230_20260312_CompressedSLC.h5",
+    ],
+)
+def test_compressed_slc_any_name_with_compressed_uses_hdf5(tmp_path, name):
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    path = _write_gslc_layout_h5(tmp_path / name)
+    assert io.format_nc_filename(path, ds).startswith("HDF5:")
+
+
+def test_h5_without_compressed_in_name_keeps_netcdf(tmp_path):
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    path = _write_gslc_layout_h5(tmp_path / "stack_20260312.h5")
+    assert io.format_nc_filename(path, ds).startswith("NETCDF:")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "s3://my-bucket/slcs/compressed_20260312_20251230_20260312.h5",
+        "https://example.com/slcs/Compressed_20260312.h5",
+    ],
+)
+def test_remote_compressed_slc_is_not_opened(monkeypatch, url):
+    """Remote files are staged locally first: they are not opened, and keep NETCDF."""
+    import h5py
+
+    def fail(*args, **kwargs):
+        raise AssertionError("a remote file must not be opened to pick the driver")
+
+    monkeypatch.setattr(h5py, "File", fail)
+    out = io.format_nc_filename(url, "/science/LSAR/GSLC/grids/frequencyA/HH")
+    assert out.startswith("NETCDF:")

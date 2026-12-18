@@ -303,8 +303,9 @@ def _is_nisar_h5(filename: Filename, ds_name: Optional[str] = None) -> bool:
 
     NISAR GSLCs are recognized by their ``NISAR_`` file name prefix.
 
-    Compressed SLCs written in the GSLC layout (``compressed_*.h5``) are recognized
-    from `ds_name`, by the ``xCoordinates``/``yCoordinates`` of its group. Those
+    Compressed SLCs written in the GSLC layout are any ``.h5`` file with
+    "compressed" (in any letter case) in its name, whose group of `ds_name` has
+    ``xCoordinates``/``yCoordinates``. Those
     must be read with the HDF5 driver too: GDAL's NETCDF driver takes the
     ``projection_y_coordinate`` axis to increase and reads the rows bottom-up, but
     the y coordinates of these files decrease from the first row. (Sentinel-1
@@ -316,13 +317,18 @@ def _is_nisar_h5(filename: Filename, ds_name: Optional[str] = None) -> bool:
     name = Path(s).name.upper()
     if name.startswith("NISAR_"):
         return True
-    if ds_name is None or not name.startswith("COMPRESSED_"):
+    if ds_name is None or "COMPRESSED" not in name:
         return False
     return _has_nisar_grid_layout(s, ds_name)
 
 
 def _has_nisar_grid_layout(filename: str, ds_name: str) -> bool:
-    """Whether the group of `ds_name` in a local file has NISAR's coordinates."""
+    """Whether the group of `ds_name` in a local file has NISAR's coordinates.
+
+    Remote files are not opened here: they are staged to local disk before the
+    workflow runs, so the layout is read from the local copy. A file which can't
+    be opened is not assumed to have the layout.
+    """
     from opera_utils import is_remote_url
 
     if is_remote_url(filename):
