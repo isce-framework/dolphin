@@ -94,40 +94,34 @@ def unwrap_spurt(
         cmd.append("--singletile")
 
     # Tiler Settings
-    cmd.extend(
-        [
-            "--pts-per-tile",
-            str(options.tiler_settings.target_points_per_tile),
-            "--max-tiles",
-            str(options.tiler_settings.max_tiles),
-        ]
-    )
+    cmd.extend([
+        "--pts-per-tile",
+        str(options.tiler_settings.target_points_per_tile),
+        "--max-tiles",
+        str(options.tiler_settings.max_tiles),
+    ])
 
     # Solver Settings
-    cmd.extend(
-        [
-            "-w",
-            str(options.solver_settings.t_worker_count),
-            "--s-workers",
-            str(options.solver_settings.s_worker_count),
-            "-b",
-            str(options.solver_settings.links_per_batch),
-            "--t-cost-type",
-            options.solver_settings.t_cost_type,
-            "--t-cost-scale",
-            str(int(options.solver_settings.t_cost_scale)),
-            "--unwrap-parallel-tiles",
-            str(options.solver_settings.num_parallel_tiles),
-        ]
-    )
+    cmd.extend([
+        "-w",
+        str(options.solver_settings.t_worker_count),
+        "--s-workers",
+        str(options.solver_settings.s_worker_count),
+        "-b",
+        str(options.solver_settings.links_per_batch),
+        "--t-cost-type",
+        options.solver_settings.t_cost_type,
+        "--t-cost-scale",
+        str(int(options.solver_settings.t_cost_scale)),
+        "--unwrap-parallel-tiles",
+        str(options.solver_settings.num_parallel_tiles),
+    ])
 
     # Merger Settings
-    cmd.extend(
-        [
-            "--merge-parallel-ifgs",
-            str(options.merger_settings.num_parallel_ifgs),
-        ]
-    )
+    cmd.extend([
+        "--merge-parallel-ifgs",
+        str(options.merger_settings.num_parallel_ifgs),
+    ])
 
     def run_with_retry(cmd: list[str], num_retries: int = 3) -> int:
         for attempt in range(num_retries):

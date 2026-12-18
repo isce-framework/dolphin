@@ -200,18 +200,16 @@ def take_looks(arr, row_looks, col_looks, func_type="nansum", edge_strategy="cut
         return arr
 
     if arr.ndim >= 3:
-        return np.stack(
-            [
-                take_looks(
-                    a,
-                    row_looks,
-                    col_looks,
-                    func_type=func_type,
-                    edge_strategy=edge_strategy,
-                )
-                for a in arr
-            ]
-        )
+        return np.stack([
+            take_looks(
+                a,
+                row_looks,
+                col_looks,
+                func_type=func_type,
+                edge_strategy=edge_strategy,
+            )
+            for a in arr
+        ])
 
     if isinstance(arr, np.ma.MaskedArray):
         # Must do looks separately on mask

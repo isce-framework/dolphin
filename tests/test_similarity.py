@@ -11,30 +11,28 @@ pytestmark = pytest.mark.filterwarnings(
 
 def test_get_circle_idxs():
     idxs = similarity.get_circle_idxs(3)
-    expected = np.array(
-        [
-            [-2, -1],
-            [-2, 0],
-            [-2, 1],
-            [-1, -2],
-            [-1, -1],
-            [-1, 0],
-            [-1, 1],
-            [-1, 2],
-            [0, -2],
-            [0, -1],
-            [0, 1],
-            [0, 2],
-            [1, -2],
-            [1, -1],
-            [1, 0],
-            [1, 1],
-            [1, 2],
-            [2, -1],
-            [2, 0],
-            [2, 1],
-        ]
-    )
+    expected = np.array([
+        [-2, -1],
+        [-2, 0],
+        [-2, 1],
+        [-1, -2],
+        [-1, -1],
+        [-1, 0],
+        [-1, 1],
+        [-1, 2],
+        [0, -2],
+        [0, -1],
+        [0, 1],
+        [0, 2],
+        [1, -2],
+        [1, -1],
+        [1, 0],
+        [1, 1],
+        [1, 2],
+        [2, -1],
+        [2, 0],
+        [2, 1],
+    ])
     np.testing.assert_array_equal(idxs, expected)
 
 
@@ -98,15 +96,13 @@ class TestStackSimilarity:
     def test_max_similarity_masked(self, ifg_stack, radius, func):
         rows, cols = ifg_stack.shape[-2:]
         mask = np.random.rand(rows, cols).round().astype(bool)
-        mask = np.array(
-            [
-                [True, False, False, True, False, False, False, False, True, True],
-                [False, True, True, True, True, True, True, True, False, True],
-                [True, False, False, False, False, True, True, False, True, False],
-                [True, True, True, True, True, False, True, False, False, False],
-                [False, False, True, True, True, True, True, True, False, True],
-            ]
-        )
+        mask = np.array([
+            [True, False, False, True, False, False, False, False, True, True],
+            [False, True, True, True, True, True, True, True, False, True],
+            [True, False, False, False, False, True, True, False, True, False],
+            [True, True, True, True, True, False, True, False, False, False],
+            [False, False, True, True, True, True, True, True, False, True],
+        ])
         # Note: bottom right is surrounded by nans, so it will flip to a nan similarity
 
         sim_func = getattr(similarity, f"{func}_similarity")
