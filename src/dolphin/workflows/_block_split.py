@@ -82,7 +82,7 @@ def _read_grid_metadata(
     ``dolphin.io`` GDAL helpers.
     """
     first = cfg.cslc_file_list[0]
-    if io._core._is_nisar_h5(first):
+    if io._core._is_nisar_h5(first, cfg.input_options.subdataset):
         # ``input_options.subdataset`` is required by the pydantic validator
         # for any .h5/.nc; assert is for mypy.
         subdataset = cfg.input_options.subdataset
