@@ -10,7 +10,7 @@ import logging
 import math
 from dataclasses import dataclass
 from os import fspath
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Optional, Sequence, Union
 
 import h5py
@@ -294,18 +294,55 @@ def format_nc_filename(filename: Filename, ds_name: Optional[str] = None) -> str
         msg = "Must provide dataset name for HDF5/NetCDF files"
         raise ValueError(msg)
 
-    basename = Path(fname_clean).name.upper()
-    if fname_clean.endswith(".h5") and basename.startswith("NISAR_"):
-        driver = "HDF5"
-    else:
-        driver = "NETCDF"
+    driver = "HDF5" if _is_nisar_h5(fname_clean, ds_name) else "NETCDF"
     return f'{driver}:"{filename}":"//{ds_name.lstrip("/")}"'
 
 
-def _is_nisar_h5(filename: Filename) -> bool:
-    """Detect NISAR raw HDF5 by filename prefix (matches `format_nc_filename`)."""
-    s = str(filename)
-    return s.endswith(".h5") and Path(s).name.upper().startswith("NISAR_")
+def _is_nisar_h5(filename: Filename, ds_name: Optional[str] = None) -> bool:
+    """Detect a NISAR GSLC-layout HDF5 (matches `format_nc_filename`).
+
+    NISAR GSLCs are recognized by their ``NISAR_`` file name prefix.
+
+    Compressed SLCs written in the GSLC layout are any ``.h5`` file with
+    "compressed" (in any letter case) in its name, whose group of `ds_name` has
+    ``xCoordinates``/``yCoordinates``. Those
+    must be read with the HDF5 driver too: GDAL's NETCDF driver takes the
+    ``projection_y_coordinate`` axis to increase and reads the rows bottom-up, but
+    the y coordinates of these files decrease from the first row. (Sentinel-1
+    compressed SLCs have no such layout, and are not affected.)
+    """
+    s = str(filename).strip("\"'")
+    if not s.endswith(".h5"):
+        return False
+    name = Path(s).name.upper()
+    if name.startswith("NISAR_"):
+        return True
+    if ds_name is None or "COMPRESSED" not in name:
+        return False
+    return _has_nisar_grid_layout(s, ds_name)
+
+
+def _has_nisar_grid_layout(filename: str, ds_name: str) -> bool:
+    """Whether the group of `ds_name` in a local file has NISAR's coordinates.
+
+    Remote files are not opened here: they are staged to local disk before the
+    workflow runs, so the layout is read from the local copy. A file which can't
+    be opened is not assumed to have the layout.
+    """
+    from opera_utils import is_remote_url
+
+    if is_remote_url(filename):
+        return False
+    grid_path = str(PurePosixPath(ds_name.lstrip("/")).parent)
+    try:
+        with h5py.File(filename, "r") as f:
+            grp = f[grid_path]
+            return all(
+                name in grp
+                for name in ("xCoordinates", "yCoordinates", "xCoordinateSpacing")
+            )
+    except (OSError, KeyError):
+        return False
 
 
 def read_nisar_grid_metadata(

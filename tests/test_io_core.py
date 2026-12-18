@@ -310,3 +310,111 @@ def test_format_nc_filename():
     with pytest.raises(ValueError):
         # Missing the subdataset name
         io.format_nc_filename("/usr/19990101/20200303_20210101.nc")
+
+
+def _write_gslc_layout_h5(path, ny=40, nx=50, dx=5.0, y_decreasing=True):
+    """A small HDF5 in the NISAR GSLC layout, with a marker in its first row."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(path, "w") as hf:
+        grp = hf.create_group("/science/LSAR/GSLC/grids/frequencyA")
+        y = 1000.0 - 5.0 * np.arange(ny) - 2.5 if y_decreasing else np.arange(ny) * 5.0
+        grp["xCoordinates"] = 500.0 + dx * np.arange(nx) + dx / 2
+        grp["yCoordinates"] = y
+        grp["xCoordinateSpacing"] = dx
+        grp["yCoordinateSpacing"] = -5.0
+        grp["projection"] = np.int32(32611)
+        data = np.zeros((ny, nx), dtype=np.complex64)
+        data[0, :] = 1  # first HDF5 row
+        grp["HH"] = data
+    return path
+
+
+def test_format_nc_filename_compressed_gslc_layout_uses_hdf5(tmp_path):
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    comp = _write_gslc_layout_h5(tmp_path / "compressed_20260312_20251230_20260312.h5")
+    assert io.format_nc_filename(comp, ds).startswith("HDF5:")
+    # The GSLC file name prefix is still recognized
+    gslc = _write_gslc_layout_h5(tmp_path / "NISAR_L2_GSLC_20260101.h5")
+    assert io.format_nc_filename(gslc, ds).startswith("HDF5:")
+
+
+def test_format_nc_filename_other_h5_keep_netcdf(tmp_path):
+    import h5py
+
+    # A compressed SLC without the NISAR coordinate names (Sentinel-1 layout)
+    s1 = tmp_path / "compressed_t071_151225_iw1_20260604_20260311_20260604.h5"
+    with h5py.File(s1, "w") as hf:
+        hf.create_group("data")["VV"] = [[1.0]]
+        hf["data"]["x_coordinates"] = [1.0]
+        hf["data"]["y_coordinates"] = [1.0]
+    assert io.format_nc_filename(s1, "/data/VV").startswith("NETCDF:")
+    # Not a compressed SLC and not a NISAR file
+    other = tmp_path / "OPERA_L2_CSLC-S1_T087.h5"
+    other.write_bytes(b"")
+    assert io.format_nc_filename(other, "/data/VV").startswith("NETCDF:")
+    # A name that is not an HDF5 file is returned unchanged
+    assert io.format_nc_filename("a.tif", None) == "a.tif"
+
+
+def test_compressed_gslc_layout_vrt_is_not_flipped_and_is_georeferenced(tmp_path):
+    """The compressed SLC is not read upside down, and the VRT has its geotransform."""
+    from osgeo import gdal
+
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    comp = _write_gslc_layout_h5(tmp_path / "compressed_20260312_20251230_20260312.h5")
+    gslc = _write_gslc_layout_h5(tmp_path / "NISAR_L2_GSLC_20260324T000000_x.h5")
+    # The compressed SLC is first in the stack: its metadata must set the VRT's
+    stack = io.VRTStack(
+        [comp, gslc], subdataset=ds, outfile=tmp_path / "stack.vrt", sort_files=False
+    )
+    vrt = gdal.Open(str(stack.outfile))
+    assert vrt.GetGeoTransform() == (500.0, 5.0, 0.0, 1000.0, 0.0, -5.0)
+    assert "32611" in vrt.GetProjection()
+    for band in (1, 2):
+        arr = vrt.GetRasterBand(band).ReadAsArray()
+        # The marker is in the first row of the file, which is the top of the raster
+        assert (arr[0] == 1).all()
+        assert (arr[1:] == 0).all()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "compressed_20260312_20251230_20260312.h5",
+        "COMPRESSED_20260312_20251230_20260312.h5",
+        "Compressed_SLC_20260312.h5",
+        "NI_compressed.h5",
+        "20260312_20251230_20260312_CompressedSLC.h5",
+    ],
+)
+def test_compressed_slc_any_name_with_compressed_uses_hdf5(tmp_path, name):
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    path = _write_gslc_layout_h5(tmp_path / name)
+    assert io.format_nc_filename(path, ds).startswith("HDF5:")
+
+
+def test_h5_without_compressed_in_name_keeps_netcdf(tmp_path):
+    ds = "/science/LSAR/GSLC/grids/frequencyA/HH"
+    path = _write_gslc_layout_h5(tmp_path / "stack_20260312.h5")
+    assert io.format_nc_filename(path, ds).startswith("NETCDF:")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "s3://my-bucket/slcs/compressed_20260312_20251230_20260312.h5",
+        "https://example.com/slcs/Compressed_20260312.h5",
+    ],
+)
+def test_remote_compressed_slc_is_not_opened(monkeypatch, url):
+    """Remote files are staged locally first: they are not opened, and keep NETCDF."""
+    import h5py
+
+    def fail(*args, **kwargs):
+        raise AssertionError("a remote file must not be opened to pick the driver")
+
+    monkeypatch.setattr(h5py, "File", fail)
+    out = io.format_nc_filename(url, "/science/LSAR/GSLC/grids/frequencyA/HH")
+    assert out.startswith("NETCDF:")

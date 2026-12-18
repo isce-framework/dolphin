@@ -837,7 +837,8 @@ class VRTStack(StackReader):
         # result. Patch from h5py for the NISAR case before writing the VRT.
         if (
             self.subdataset
-            and io._core._is_nisar_h5(self.file_list[0])
+            and self._gdal_file_strings[0].upper().startswith("HDF5:")
+            and io._core._is_nisar_h5(self.file_list[0], self.subdataset)
             and self.gt == (0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
             and not self.proj
         ):
